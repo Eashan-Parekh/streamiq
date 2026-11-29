@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+!.env.example
+media/input/*
+!media/input/.gitkeep
+media/work/*
+!media/work/.gitkeep
+media/output/*
+!media/output/.gitkeep
+*.sqlite3
+*.db
+# Captured chat contains real usernames; tokens live here too.
+data/
+exports/
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+.DS_Store
