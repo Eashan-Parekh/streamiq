@@ -1,9 +1,12 @@
-import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { memo, useMemo } from "react";
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Activity } from "lucide-react";
 import { clock } from "../services/format";
 import type { Point, Timing } from "../types";
 import { Empty } from "./ui";
 
-const ACCENT = "#8b7cf6", SCORE = "#c98500", GRID = "#212329", MUTE = "#737987", BASE = "#a8adb9";
+const C = { accent: "var(--color-accent)", grid: "var(--color-line)", mute: "var(--color-mute)", soft: "var(--color-soft)", ink: "var(--color-ink)" };
+const axis = { stroke: C.mute, fontSize: 10.5, tickLine: false, axisLine: false, fontFamily: "var(--font-mono)" } as const;
 
 /** Break lines across capture gaps instead of drawing through them. */
 function withGaps(points: Point[]): Point[] {
@@ -19,92 +22,75 @@ function withGaps(points: Point[]): Point[] {
 function Hover({ active, payload, timing }: { active?: boolean; payload?: { payload: Point }[]; timing: Timing }) {
   const p = payload?.[0]?.payload;
   if (!active || !p || p.rate === null) return null;
-  const row = (label: string, value: string) => (
-    <div className="flex justify-between gap-6"><span className="text-mute">{label}</span><span className="tabular-nums">{value}</span></div>
-  );
+  const rows = [["Messages/s", p.rate.toFixed(1)], ["Baseline", p.baseline === null ? "building" : p.baseline.toFixed(1)],
+    ["Chatters", String(p.unique)], ["Score", p.score === null ? "not scored" : p.score.toFixed(0)]];
   return (
-    <div className="rounded-lg border border-line-strong bg-raised px-3 py-2 text-xs shadow-xl">
-      <div className="mb-1 font-medium">{clock(p.ts, timing)}</div>
-      {row("Messages/s", p.rate.toFixed(1))}
-      {row("Baseline", p.baseline === null ? "building" : p.baseline.toFixed(1))}
-      {row("Unique chatters", String(p.unique))}
-      {row("Score", p.score === null ? "not scored" : p.score.toFixed(0))}
+    <div className="rounded-md border border-line-strong bg-raised px-2.5 py-2 text-[11px] shadow-xl">
+      <div className="num mb-1 font-medium">{clock(p.ts, timing)}</div>
+      {rows.map(([label, value]) => <div key={label} className="flex justify-between gap-6"><span className="text-mute">{label}</span><span className="num">{value}</span></div>)}
     </div>
   );
 }
 
+export interface Marker { id: string; ts: number; from?: number; to?: number; rank?: number }
+
 interface Props {
-  points: Point[]; timing?: Timing; height?: number; markers?: { id: string; ts: number; rank?: number }[];
-  selected?: string | null; onSelect?: (id: string) => void;
+  points: Point[]; timing?: Timing; height?: number; markers?: Marker[]; selected?: string | null;
+  onSelect?: (id: string) => void; threshold?: number | null; showScore?: boolean;
 }
 
-const axis = { stroke: MUTE, fontSize: 11, tickLine: false, axisLine: false } as const;
-
-export function RateChart({ points, timing = "absolute", height = 220, markers = [], selected, onSelect }: Props) {
-  if (!points.length) return <Empty title="No activity yet">The chart fills in as chat is analyzed.</Empty>;
-  const data = withGaps(points);
+/** Message volume against its baseline, with detections overlaid; an optional score track below. */
+export const Timeline = memo(function Timeline({ points, timing = "absolute", height = 220, markers = [], selected, onSelect, threshold, showScore }: Props) {
+  const data = useMemo(() => withGaps(points), [points]);
+  if (!data.length) return <Empty icon={Activity} title="No activity yet">The timeline fills in as chat is analyzed.</Empty>;
   const first = data[0].ts, last = data[data.length - 1].ts;
+  const visible = markers.filter((m) => m.ts >= first && m.ts <= last);
+  const x = <XAxis dataKey="ts" type="number" domain={[first, last]} allowDataOverflow tickFormatter={(t) => clock(t, timing)} minTickGap={56} {...axis} />;
   return (
     <figure>
-      <div className="mb-2 flex gap-4 text-xs text-soft">
-        <span className="flex items-center gap-1.5"><i className="h-0.5 w-4 rounded" style={{ background: ACCENT }} />Messages per second</span>
-        <span className="flex items-center gap-1.5"><i className="w-4 border-t-2 border-dashed" style={{ borderColor: BASE }} />Expected (baseline)</span>
-        {markers.length > 0 && <span className="flex items-center gap-1.5"><i className="h-3 w-0.5 rounded" style={{ background: SCORE }} />Candidate</span>}
-      </div>
+      <figcaption className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-mute">
+        <span className="flex items-center gap-1.5"><i className="h-0.5 w-3.5 bg-accent" />Messages per second</span>
+        <span className="flex items-center gap-1.5"><i className="w-3.5 border-t border-dashed border-soft" />Baseline</span>
+        {visible.length > 0 && <span className="flex items-center gap-1.5"><i className="h-3 w-px bg-ink" />Detection</span>}
+      </figcaption>
       <ResponsiveContainer width="100%" height={height}>
-        <ComposedChart data={data} margin={{ top: 14, right: 8, bottom: 0, left: -22 }} syncId="activity">
-          <CartesianGrid stroke={GRID} vertical={false} />
-          <XAxis dataKey="ts" type="number" domain={[first, last]} tickFormatter={(t) => clock(t, timing)} minTickGap={48} {...axis} />
+        <ComposedChart data={data} margin={{ top: 16, right: 24, bottom: 0, left: -20 }} syncId="activity">
+          <CartesianGrid stroke={C.grid} strokeOpacity={0.6} vertical={false} />
+          {x}
           <YAxis {...axis} width={52} />
-          <Tooltip content={<Hover timing={timing} />} cursor={{ stroke: MUTE }} isAnimationActive={false} />
-          <Area dataKey="rate" stroke={ACCENT} strokeWidth={2} fill={ACCENT} fillOpacity={0.12} dot={false} isAnimationActive={false} />
-          <Line dataKey="baseline" stroke={BASE} strokeWidth={1.5} strokeDasharray="4 4" dot={false} isAnimationActive={false} />
-          {markers.filter((m) => m.ts >= first && m.ts <= last).map((m) => (
-            <ReferenceLine key={m.id} x={m.ts} stroke={SCORE} strokeWidth={selected === m.id ? 3 : 1.5}
+          <Tooltip content={<Hover timing={timing} />} cursor={{ stroke: C.mute, strokeDasharray: "2 3" }} isAnimationActive={false} />
+          {visible.map((m) => m.from !== undefined && m.to !== undefined && (
+            <ReferenceArea key={`a${m.id}`} x1={Math.max(first, m.from)} x2={Math.min(last, m.to)} fill={C.accent} fillOpacity={selected === m.id ? 0.22 : 0.08} stroke="none" />
+          ))}
+          <Area dataKey="rate" stroke={C.accent} strokeWidth={1.5} fill={C.accent} fillOpacity={0.1} dot={false} isAnimationActive={false} />
+          <Line dataKey="baseline" stroke={C.soft} strokeOpacity={0.8} strokeWidth={1} strokeDasharray="3 3" dot={false} isAnimationActive={false} />
+          {visible.map((m) => (
+            <ReferenceLine key={m.id} x={m.ts} stroke={C.ink} strokeOpacity={selected === m.id ? 1 : 0.4} strokeWidth={selected === m.id ? 2 : 1}
               onClick={() => onSelect?.(m.id)} style={{ cursor: onSelect ? "pointer" : undefined }}
-              label={m.rank ? { value: `#${m.rank}`, position: "top", fill: "#eceef2", fontSize: 11 } : undefined} />
+              label={m.rank ? { value: m.rank, position: "top", fill: selected === m.id ? C.ink : C.mute, fontSize: 10, cursor: "pointer", onClick: () => onSelect?.(m.id) } : undefined} />
           ))}
         </ComposedChart>
       </ResponsiveContainer>
+      {showScore && (
+        <>
+          <p className="mt-2 mb-1 text-[11px] text-mute">Engagement score{threshold != null && <> · dashed: detection threshold <span className="num">{threshold.toFixed(0)}</span></>}</p>
+          <ResponsiveContainer width="100%" height={72}>
+            <ComposedChart data={data} margin={{ top: 4, right: 24, bottom: 0, left: -20 }} syncId="activity">
+              <CartesianGrid stroke={C.grid} strokeOpacity={0.6} vertical={false} />
+              {x}
+              <YAxis domain={[0, 100]} ticks={[0, 50, 100]} {...axis} width={52} />
+              <Tooltip content={() => null} cursor={{ stroke: C.mute, strokeDasharray: "2 3" }} />
+              <Area dataKey="score" stroke={C.soft} strokeWidth={1.25} fill={C.soft} fillOpacity={0.1} dot={false} isAnimationActive={false} />
+              {threshold != null && <ReferenceLine y={threshold} stroke={C.mute} strokeDasharray="3 3" />}
+            </ComposedChart>
+          </ResponsiveContainer>
+        </>
+      )}
     </figure>
   );
-}
-
-export function ScoreChart({ points, timing = "absolute", threshold, height = 120 }: Props & { threshold?: number | null }) {
-  if (!points.length) return null;
-  const data = withGaps(points);
-  return (
-    <figure>
-      <div className="mb-2 text-xs text-soft">Engagement score (0–100){threshold != null && <span className="text-mute"> · dashed line: detection threshold {threshold.toFixed(0)}</span>}</div>
-      <ResponsiveContainer width="100%" height={height}>
-        <ComposedChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -22 }} syncId="activity">
-          <CartesianGrid stroke={GRID} vertical={false} />
-          <XAxis dataKey="ts" type="number" domain={[data[0].ts, data[data.length - 1].ts]} tickFormatter={(t) => clock(t, timing)} minTickGap={48} {...axis} />
-          <YAxis domain={[0, 100]} ticks={[0, 50, 100]} {...axis} width={52} />
-          <Tooltip content={<Hover timing={timing} />} cursor={{ stroke: MUTE }} isAnimationActive={false} />
-          <Area dataKey="score" stroke={SCORE} strokeWidth={2} fill={SCORE} fillOpacity={0.12} dot={false} isAnimationActive={false} />
-          {threshold != null && <ReferenceLine y={threshold} stroke={BASE} strokeDasharray="4 4" />}
-        </ComposedChart>
-      </ResponsiveContainer>
-    </figure>
-  );
-}
+});
 
 export const SIGNALS: [string, string][] = [
   ["velocity", "Chat velocity"], ["participation", "Participation"], ["emotes", "Emotes"],
   ["reactions", "Reactions"], ["persistence", "Persistence"],
 ];
-
-export function Breakdown({ scores }: { scores: Record<string, number> }) {
-  return (
-    <dl className="space-y-2">
-      {SIGNALS.filter(([key]) => key in scores).map(([key, label]) => (
-        <div key={key} className="grid grid-cols-[7.5rem_1fr_2.5rem] items-center gap-3 text-xs">
-          <dt className="text-soft">{label}</dt>
-          <div className="h-2 rounded-sm bg-raised"><div className="h-full rounded-r bg-accent" style={{ width: `${scores[key]}%` }} /></div>
-          <dd className="text-right tabular-nums">{Math.round(scores[key])}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}

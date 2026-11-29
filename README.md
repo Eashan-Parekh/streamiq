@@ -185,7 +185,11 @@ page never clips by itself; for automatic clipping see below.
 - You have **45 seconds after the chat peak**. Twitch clips the broadcast around
   the moment of the request, so later clicks would miss it. Detection itself uses
   some of that time. Older moments and imported logs cannot be clipped.
-- StreamIQ asks for a 60 s clip. Use **Edit on Twitch** to trim and title it.
+- StreamIQ asks for a 60 s clip and gives it an automatic title from the chat
+  reaction, such as "channel: Chat can't stop laughing (5.4x usual chat speed)".
+  The wording is fixed; chat messages are never put in titles. If Twitch rejects the
+  title, its default is used. Use **Edit on Twitch** to trim or retitle.
+- Subtitles are not added: the clip request has no option for them.
 - The channel must be live and allow you to clip.
 - StreamIQ does not download video.
 
@@ -264,7 +268,7 @@ backend/app/
   services/   storage, capture, background jobs, exports, WebSocket fan-out
   api/        REST and WebSocket routes (docs at /docs)
 backend/alembic/  database migrations
-frontend/src/     React + TypeScript + Tailwind + Recharts
+frontend/src/     React + TypeScript + Tailwind + Recharts + Lucide
 data/             chat captures and token cache (gitignored)
 media/            SQLite database (gitignored)
 ```
@@ -297,6 +301,11 @@ cd backend && .venv/bin/python -m tests.synthetic
 ```
 
 The second command writes synthetic sample logs to `data/synthetic/`.
+
+The interface is React, TypeScript, Tailwind CSS (design tokens in
+`frontend/src/index.css`), Recharts and Lucide icons, with the Geist fonts bundled
+locally. Press ⌘K to jump between pages; on Clip Candidates, `j`/`k` or the arrow
+keys move through moments and `/` focuses search.
 
 Frontend with hot reload (backend running on port 8000), at <http://localhost:5173>:
 

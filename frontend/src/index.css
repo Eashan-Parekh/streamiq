@@ -1,24 +1,50 @@
 @import "tailwindcss";
 
+/* Design tokens. Components use these names, never raw colors. */
 @theme {
-  --color-bg: #08090b;
-  --color-panel: #101114;
-  --color-raised: #16181d;
-  --color-line: #212329;
-  --color-line-strong: #31343d;
-  --color-ink: #eceef2;
-  --color-soft: #a8adb9;
-  --color-mute: #737987;
-  --color-accent: #8b7cf6;
-  --color-score: #c98500;
-  --color-good: #3fb97f;
-  --color-warn: #e0a526;
-  --color-bad: #ef6a6a;
-  --font-sans: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-bg: #09090b;
+  --color-panel: #111114;
+  --color-raised: #18181b;
+  --color-line: #27272a;
+  --color-line-strong: #3f3f46;
+  --color-ink: #fafafa;
+  --color-soft: #a1a1aa;
+  /* #71717a is below 4.5:1 for small text on dark surfaces, so muted text is a step lighter. */
+  --color-mute: #83838c;
+  --color-faint: #52525b;
+  --color-accent: #4f8cff;
+  --color-accent-strong: #2f6fe8;
+  --color-good: #3ecf8e;
+  --color-warn: #e5a13a;
+  --color-bad: #f26d6d;
+  --font-sans: "Geist Variable", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --animate-enter: enter 180ms ease-out both;
+  --animate-fade: fade 160ms ease-out both;
+  --animate-slide: slide 200ms ease-out both;
+  @keyframes enter { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes slide { from { opacity: 0; transform: translateX(16px); } }
 }
 
 html { color-scheme: dark; }
-body { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
-input, select { color: var(--color-ink); }
-:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-input[type="range"] { accent-color: var(--color-accent); }
+body { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+button, select, summary, label[for] { cursor: pointer; }
+button:disabled, select:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+::selection { background: color-mix(in srgb, var(--color-accent) 40%, transparent); }
+* { scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+input[type="range"] { appearance: none; height: 16px; background: transparent; }
+input[type="range"]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: var(--color-line-strong); }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4.5px; border-radius: 50%; background: var(--color-ink); border: 2px solid var(--color-accent); }
+input[type="range"]::-moz-range-track { height: 3px; background: var(--color-line-strong); }
+input[type="range"]::-moz-range-thumb { width: 8px; height: 8px; border-radius: 50%; background: var(--color-ink); border: 2px solid var(--color-accent); }
+
+dialog { background: transparent; color: inherit; }
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+}

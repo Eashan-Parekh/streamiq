@@ -15,7 +15,7 @@ export interface Candidate {
 }
 
 export interface Clip {
-  id: string | null; edit_url: string | null; url: string | null; error?: string; created_at: number;
+  id: string | null; edit_url: string | null; url: string | null; error?: string; title?: string | null; created_at: number;
   status: "processing" | "ready" | "failed" | "unconfirmed";
 }
 

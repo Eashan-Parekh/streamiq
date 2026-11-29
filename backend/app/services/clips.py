@@ -25,6 +25,31 @@ CLIP_SECONDS = 60
 # Seconds after the chat peak. Leaves at least ~10 s of lead-in inside the clip.
 MAX_AGE_SECONDS = 45
 VERIFY_SECONDS = 60  # Twitch: if the clip is not listed by then, assume it failed
+TITLE_LIMIT = 100
+# Fixed wording only: raw chat text is never published under the user's name.
+HEADLINES = {
+    "laughter": "Chat can't stop laughing",
+    "hype": "Chat goes wild",
+    "shock": "Chat can't believe it",
+    "negative": "Chat reacts to a rough moment",
+    "clip request": "Chat asked for this clip",
+}
+
+
+def clip_title(candidate: dict[str, Any]) -> str:
+    """A title from the detection data: the leading reaction and how far chat jumped."""
+    metrics = candidate.get("metrics") or {}
+    window, baseline = metrics.get("window") or {}, metrics.get("baseline") or {}
+    reactions = window.get("reaction_counts") or {}
+    known = [name for name in reactions if name in HEADLINES]
+    headline = HEADLINES[max(known, key=reactions.get)] if known else "Chat blows up"
+    title = f"{candidate['channel']}: {headline}"
+    usual = baseline.get("messages") or 0
+    if usual >= 1:
+        ratio = window.get("counted_messages", 0) / usual
+        if ratio >= 1.5:
+            title += f" ({ratio:.1f}x usual chat speed)"
+    return title[:TITLE_LIMIT]
 
 
 class ClipError(RuntimeError):
@@ -81,19 +106,17 @@ class ClipService:
             headers = await self._headers()
             broadcaster = await self._broadcaster_id(candidate["channel"], headers)
             self._check_age(candidate)  # the lookup took time
-            try:
-                response = await self.client.post(
-                    f"{API_URL}/clips", headers=headers, params={"broadcaster_id": broadcaster, "duration": CLIP_SECONDS}
-                )
-            except httpx.ConnectError:
-                raise ClipError("Could not reach Twitch. No clip was created.", 502) from None
-            except httpx.HTTPError:
-                # The request may have arrived, so never retry automatically.
-                raise ClipError("Twitch did not answer. A clip may have been created; check your Twitch clips before retrying.", 502) from None
+            title: str | None = clip_title(candidate)
+            params = {"broadcaster_id": broadcaster, "duration": CLIP_SECONDS}
+            response = await self._post_clip(headers, {**params, "title": title})
+            if response.status_code == 400 and any(word in response.text.lower() for word in ("title", "automod")):
+                # Nothing was created, so it is safe to retry with Twitch's default title.
+                title = None
+                response = await self._post_clip(headers, params)
             if response.status_code != 202:
                 raise ClipError(self._explain(response), 502 if response.status_code >= 500 else 409)
             data = response.json()["data"][0]
-            clip = {"id": data["id"], "edit_url": data["edit_url"], "url": None, "status": "processing",
+            clip = {"id": data["id"], "edit_url": data["edit_url"], "url": None, "status": "processing", "title": title,
                     "created_at": time.time()}
             self._record(candidate_id, clip)
             logger.info("twitch_clip_requested channel=%s clip_id=%s", candidate["channel"], clip["id"])
@@ -101,6 +124,15 @@ class ClipService:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return clip
+
+    async def _post_clip(self, headers: dict[str, str], params: dict[str, Any]) -> httpx.Response:
+        try:
+            return await self.client.post(f"{API_URL}/clips", headers=headers, params=params)
+        except httpx.ConnectError:
+            raise ClipError("Could not reach Twitch. No clip was created.", 502) from None
+        except httpx.HTTPError:
+            # The request may have arrived, so never retry automatically.
+            raise ClipError("Twitch did not answer. A clip may have been created; check your Twitch clips before retrying.", 502) from None
 
     @staticmethod
     def _check_age(candidate: dict[str, Any]) -> None:

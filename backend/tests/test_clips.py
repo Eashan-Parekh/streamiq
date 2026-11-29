@@ -79,7 +79,8 @@ def test_creates_one_clip_verifies_it_and_survives_live_updates(store):
         first, second = await asyncio.gather(clips.create("c1"), clips.create("c1"))  # double click
         assert first["id"] == second["id"] == "Slug" and len(posts(requests)) == 1
         request = posts(requests)[0]
-        assert dict(request.url.params) == {"broadcaster_id": "42", "duration": "60"}
+        assert dict(request.url.params) == {"broadcaster_id": "42", "duration": "60", "title": "somechannel: Chat blows up"}
+        assert first["title"] == "somechannel: Chat blows up"
         assert request.headers["authorization"] == "Bearer secret-token" and request.headers["client-id"] == "cid"
         await asyncio.gather(*clips._tasks)
         saved = store.get_candidate("c1")
@@ -150,6 +151,39 @@ def test_clip_that_never_appears_is_failed_and_can_be_retried(store, monkeypatch
         assert store.get_candidate("c1")["clip"]["status"] == "failed"
         await clips.create("c1")
         assert len(posts(requests)) == 2
+        await clips.close()
+
+    asyncio.run(scenario())
+
+
+def test_title_uses_fixed_wording_never_chat_text():
+    candidate = {"channel": "somechannel", "excerpts": [{"text": "something rude"}], "metrics": {
+        "window": {"reaction_counts": {"laughter": 19, "hype": 3}, "counted_messages": 54, "top_phrase": "something rude"},
+        "baseline": {"messages": 10.0}}}
+    assert clips_module.clip_title(candidate) == "somechannel: Chat can't stop laughing (5.4x usual chat speed)"
+    quiet = {"channel": "c" * 25, "metrics": {"window": {"counted_messages": 9}, "baseline": {"messages": 0}}}
+    assert clips_module.clip_title(quiet) == f"{'c' * 25}: Chat blows up"
+    assert len(clips_module.clip_title({**candidate, "channel": "c" * 200})) == 100
+
+
+def test_rejected_title_falls_back_to_twitch_default(store):
+    async def scenario():
+        add_candidate(store)
+        requests = []
+
+        def handle(request):
+            requests.append(request)
+            if request.url.path.endswith("/users"):
+                return httpx.Response(200, json={"data": [{"id": "42"}]})
+            if request.method == "POST" and "title" in request.url.params:
+                return httpx.Response(400, json={"message": "The title did not pass AutoMod checks."})
+            if request.method == "POST":
+                return httpx.Response(202, json={"data": [{"id": "S", "edit_url": "https://example.invalid/e"}]})
+            return httpx.Response(200, json={"data": [{"url": "https://example.invalid/c"}]})
+
+        clips = ClipService(store, Auth(), Hub(), httpx.AsyncClient(transport=httpx.MockTransport(handle)), verify_interval=0.01)
+        clip = await clips.create("c1")
+        assert clip["title"] is None and len(posts(requests)) == 2
         await clips.close()
 
     asyncio.run(scenario())
