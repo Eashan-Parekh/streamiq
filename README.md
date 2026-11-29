@@ -27,10 +27,10 @@ Not built: video download, subtitles, and posting to YouTube, Instagram or TikTo
    brew install git python@3.13 node
    ```
 
-3. Download the project (replace `YOUR-USERNAME` with the owner of the repository):
+3. Download the project:
 
    ```bash
-   git clone https://github.com/YOUR-USERNAME/streamiq.git
+   git clone https://github.com/Eashan-Parekh/streamiq.git
    ```
 
    A private repository asks you to sign in. The easiest way is
